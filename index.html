@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sticky Notes — Single File</title>
+  <style>
+    :root{
+      --bg:#fff8dc;
+      --note:#ffff88;
+      --accent:#ffcc00;
+      --text:#222;
+      --shadow: rgba(0,0,0,0.18);
+      --note-radius:10px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background:var(--bg);
+      color:var(--text);
+      display:flex;
+      flex-direction:column;
+      min-height:100vh;
+      align-items:center;
+      padding:28px;
+    }
+    header{
+      width:100%;
+      max-width:980px;
+      display:flex;
+      gap:12px;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:12px;
+    }
+    h1{font-size:20px;margin:0;display:flex;gap:10px;align-items:center}
+    .controls{display:flex;gap:8px;align-items:center}
+    button{
+      background:var(--accent);
+      border:0;
+      padding:8px 12px;
+      border-radius:12px;
+      font-weight:600;
+      cursor:pointer;
+      box-shadow:0 4px 10px var(--shadow);
+    }
+    .small{
+      background:#fff;
+      border:1px solid rgba(0,0,0,0.08);
+      padding:6px 10px;
+      border-radius:8px;
+      box-shadow:none;
+      font-weight:600;
+    }
+    #notesContainer{
+      width:100%;
+      max-width:980px;
+      display:grid;
+      grid-template-columns: repeat(auto-fill,minmax(200px,1fr));
+      gap:12px;
+      align-content:start;
+      padding:12px;
+    }
+    .note{
+      background:var(--note);
+      padding:12px;
+      min-height:120px;
+      border-radius:var(--note-radius);
+      box-shadow:0 6px 18px var(--shadow);
+      display:flex;
+      flex-direction:column;
+      position:relative;
+      outline:none;
+      word-wrap:break-word;
+      overflow:auto;
+    }
+    .note[contenteditable="true"]:focus{
+      box-shadow:0 10px 26px rgba(0,0,0,0.22);
+    }
+    .noteHeader{
+      display:flex;
+      justify-content:space-between;
+      gap:8px;
+      margin-bottom:8px;
+      align-items:center;
+    }
+    .meta{
+      font-size:11px;color:rgba(0,0,0,0.6)
+    }
+    .trash{
+      background:transparent;border:0;cursor:pointer;font-size:14px;padding:4px;border-radius:6px;
+    }
+    .footer-hint{font-size:12px;color:rgba(0,0,0,0.55);margin-top:10px}
+    .color-picker{display:flex;gap:6px;align-items:center}
+    .color-swatch{
+      width:18px;height:18px;border-radius:6px;cursor:pointer;border:1px solid rgba(0,0,0,0.08)
+    }
+    .empty{
+      text-align:center;color:rgba(0,0,0,0.5);padding:36px;border:2px dashed rgba(0,0,0,0.06);border-radius:12px;
+    }
+
+    @media (max-width:520px){
+      header{flex-direction:column;align-items:flex-start;gap:8px}
+      h1{font-size:18px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📝 Sticky Notes</h1>
+    <div class="controls">
+      <button id="addNote">➕ Add Note</button>
+      <button id="clearAll" class="small">Clear All</button>
+      <div style="width:8px"></div>
+    </div>
+  </header>
+
+  <main style="width:100%;max-width:980px">
+    <div id="notesContainer" aria-live="polite"></div>
+    <div class="footer-hint">Tip: Click a note to edit. Double-click to remove. Notes auto-save to your browser.</div>
+  </main>
+
+  <script>
+    // Simple sticky-notes single-file app
+    (function(){
+      const STORAGE_KEY = 'sticky_notes_v1';
+      const notesContainer = document.getElementById('notesContainer');
+      const addNoteBtn = document.getElementById('addNote');
+      const clearAllBtn = document.getElementById('clearAll');
+
+      // Utilities
+      const nowISO = () => new Date().toISOString();
+      const formatDate = iso => {
+        try {
+          const d = new Date(iso);
+          return d.toLocaleString();
+        } catch(e){
+          return iso;
+        }
+      };
+
+      // Load from storage
+      let notes = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+      function save() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+      }
+
+      function render() {
+        notesContainer.innerHTML = '';
+        if(notes.length === 0){
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'No notes yet — click "Add Note" to create one.';
+          notesContainer.appendChild(empty);
+          return;
+        }
+        notes.forEach((n, idx) => {
+          notesContainer.appendChild(makeNoteElement(n, idx));
+        });
+      }
+
+      function makeNoteElement(noteObj, index) {
+        const el = document.createElement('div');
+        el.className = 'note';
+        el.setAttribute('data-idx', index);
+        el.tabIndex = 0;
+
+        // Header with timestamp and delete
+        const header = document.createElement('div');
+        header.className = 'noteHeader';
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = formatDate(noteObj.updatedAt || noteObj.createdAt || nowISO());
+
+        const del = document.createElement('button');
+        del.className = 'trash';
+        del.title = 'Delete note';
+        del.innerHTML = '🗑️';
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if(!confirm('Delete this note?')) return;
+          notes.splice(index,1);
+          save();
+          render();
+        });
+
+        header.appendChild(meta);
+        header.appendChild(del);
+
+        // Content editable area
+        const content = document.createElement('div');
+        content.className = 'content';
+        content.contentEditable = true;
+        content.spellcheck = false;
+        content.style.flex = '1';
+        content.style.outline = 'none';
+        content.innerHTML = noteObj.text || '';
+
+        // Save on input (debounced)
+        let saveTimer = null;
+        content.addEventListener('input', () => {
+          if(saveTimer) clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => {
+            noteObj.text = content.innerHTML;
+            noteObj.updatedAt = nowISO();
+            notes[index] = noteObj;
+            save();
+            render(); // re-render to update meta timestamp safely
+          }, 500);
+        });
+
+        // Double-click to delete (alternate)
+        el.addEventListener('dblclick', (e) => {
+          if(e.target === del) return;
+          if(!confirm('Delete this note?')) return;
+          notes.splice(index,1);
+          save();
+          render();
+        });
+
+        el.appendChild(header);
+        el.appendChild(content);
+        return el;
+      }
+
+      // Create new note
+      function addNote(text = '') {
+        // put newest at front
+        const newNote = { text, createdAt: nowISO(), updatedAt: nowISO() };
+        notes.unshift(newNote);
+        save();
+        render();
+        // focus first note's content
+        requestAnimationFrame(()=>{
+          const first = notesContainer.querySelector('.note .content');
+          if(first) first.focus();
+        });
+      }
+
+      addNoteBtn.addEventListener('click', ()=> addNote(''));
+
+      clearAllBtn.addEventListener('click', ()=>{
+        if(!confirm('This will delete ALL notes from this browser. Continue?')) return;
+        notes = [];
+        save();
+        render();
+      });
+
+      // Initialize
+      render();
+
+      // Expose for debugging (optional)
+      window.__stickyNotes = { addNote, save, notes };
+    })();
+  </script>
+</body>
+</html>
